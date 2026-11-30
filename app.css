@@ -513,3 +513,15 @@ body.sololectura .ed{pointer-events:none;opacity:.55}
 .instlink{background:var(--pl3);border:1px solid var(--pl2);border-radius:12px;padding:10px 12px;font-size:14px;overflow-wrap:anywhere}
 .instlogin{width:100%;justify-content:center}
 .side .actualizar[data-instalar]{margin-bottom:-24px}
+
+.dcol .fuera{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,rgba(0,0,0,.035) 0 6px,rgba(0,0,0,.06) 6px 12px);pointer-events:none}
+body.sololectura [data-fr]{pointer-events:none;opacity:.55}
+
+/* Aviso de conexión: arriba, chico y en una línea */
+.reconn{top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;gap:10px;border-radius:999px;padding:5px 5px 5px 14px;font-size:13px;white-space:nowrap;max-width:calc(100vw - 16px);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.reconn span{overflow:hidden;text-overflow:ellipsis}
+.reconn .btn-primary{height:30px;padding:0 14px;font-size:13px}
+body.conreconn{padding-top:46px}
+body.conreconn .side{height:calc(100vh - 46px)}
+.reconn{position:fixed}
+.side>*{flex-shrink:0}

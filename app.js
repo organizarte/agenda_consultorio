@@ -95,8 +95,9 @@ function aplicarTema(){
   var t=PALETAS[CFG.tema]||PALETAS.salvia,r=document.documentElement.style;
   ['p','ph','pd','pl','pl2','pl3','pb','a','al','ad','at','bg','side'].forEach(function(k){r.setProperty('--'+k,t[k]);});
   $$('[data-brand]').forEach(function(b){b.innerHTML=logoHtml(null,'')+'<span>'+marcaHtml()+'</span>';});
-  $$('[data-nombre-prof]').forEach(function(b){b.textContent=CFG.prof||'Mi consultorio';});
-  $$('[data-ini-prof]').forEach(function(b){b.textContent=ini(CFG.prof||'Mi Consultorio');});
+  var nomG=CFG.prof||(USER&&USER.name)||'';
+  $$('[data-nombre-prof]').forEach(function(b){b.textContent=nomG||'Mi consultorio';});
+  $$('[data-ini-prof]').forEach(function(b){b.textContent=ini(String(nomG||'Mi Consultorio').replace(/^(Lic\.|Dra?\.|Psic\.|Mg\.)\s*/i,''));});
 }
 
 /* ---------- Configuración del consultorio ---------- */
@@ -300,7 +301,7 @@ function reconectar(){
   pedirToken('').then(function(){mostrarReconectar(false);if(!SSID)iniciarPlanilla();else if(PENDIENTE)enviar();else cargar();})
   .catch(function(){toast('No se pudo conectar con Google. Probá de nuevo.');});
 }
-function mostrarReconectar(si){var b=$('#reconn');if(b)b.hidden=!si;if(si)estadoGuardado(PENDIENTE?'Sin guardar · conectá con Google':'Conectá con Google','err');}
+function mostrarReconectar(si){var b=$('#reconn');if(b)b.hidden=!si;document.body.classList.toggle('conreconn',!!si);if(si)estadoGuardado(PENDIENTE?'Sin guardar · conectá con Google':'Conectá con Google','err');}
 
 /* --- Planilla en Drive --- */
 function buscarPlanilla(){
@@ -353,6 +354,7 @@ function aplicarDatos(d,version,local){
   PAC.length=0;(d.pacientes||[]).forEach(function(p){p.notas=p.notas||[];p.dispDias=p.dispDias||[];PAC.push(p);});
   TURNOS.length=0;(d.turnos||[]).forEach(function(t){TURNOS.push(t);});
   if(d.cfg)for(var k in d.cfg)CFG[k]=d.cfg[k];
+  syncFranjas();
   if(!CFG.copiaDrive||!CFG.copiaDrive.hojas)CFG.copiaDrive={activo:false,frec:'mensual',hojas:{pac:true,tur:true,pag:true,res:true},tema:'',ultima:''};
   if(d.plant)for(var k2 in d.plant){if(PLANT_VIEJAS.some(function(o){return o[k2]===d.plant[k2];}))continue;PLANT[k2]=String(d.plant[k2]).replace(/\uD83D\uDCC5\s?/g,'');}
   for(var k3 in RECX)delete RECX[k3];if(d.recx)for(var k4 in d.recx)RECX[k4]=d.recx[k4];
@@ -732,13 +734,32 @@ function evHtml(t,n,ancho){
   var hf=hhmm(mins(t.hora)+durMin(t));
   return '<button class="'+cls+'" data-tid="'+t.id+'" style="top:'+(top+2)+'px;height:'+h+'px;left:calc('+(t._l*w)+'% + 4px);width:calc('+w+'% - 8px)" aria-label="'+esc(t.nombre)+', '+t.hora+', '+t.estado+'"><b>'+esc(t.nombre)+'</b>'+(h>36?'<small>'+ico(t.mod==='v'?'i-video':'i-pin',12)+t.hora+' – '+hf+(ancho&&(t.estado==='pendiente'||t.estado==='cancelada')?' · '+t.estado:'')+'</small>':'')+'</button>';
 }
+
+/* ---------- Horarios de atención (varias franjas) ---------- */
+function franjas(){
+  if(!CFG.franjas||!CFG.franjas.length)CFG.franjas=[{dias:(CFG.dias||[1,2,3,4,5]).slice(),desde:('0'+(CFG.desde||9)).slice(-2)+':00',hasta:('0'+(CFG.hasta||20)).slice(-2)+':00'}];
+  return CFG.franjas;
+}
+function syncFranjas(){
+  var F=franjas(),dias=[],mn=24*60,mx=0;
+  F.forEach(function(f){(f.dias||[]).forEach(function(d){if(dias.indexOf(d)<0)dias.push(d);});if(f.dias&&f.dias.length){mn=Math.min(mn,mins(f.desde));mx=Math.max(mx,mins(f.hasta));}});
+  if(!dias.length){dias=[1,2,3,4,5];mn=9*60;mx=20*60;}
+  CFG.dias=dias;CFG.desde=Math.floor(mn/60);CFG.hasta=Math.max(CFG.desde+1,Math.ceil(mx/60));
+}
+function rangosDia(k){var wd=D(k).getDay();return franjas().filter(function(f){return (f.dias||[]).indexOf(wd)>=0;}).map(function(f){return [mins(f.desde),mins(f.hasta)];}).sort(function(a,b){return a[0]-b[0];});}
+function fueraHtml(k,H0,H1){
+  var r=rangosDia(k),out='',c=H0*60;
+  r.concat([[H1*60,H1*60]]).forEach(function(x){var a=Math.max(c,H0*60),b=Math.min(x[0],H1*60);if(b>a)out+='<div class="fuera" style="top:'+((a-H0*60)/60*HH)+'px;height:'+((b-a)/60*HH)+'px"></div>';c=Math.max(c,x[1]);});
+  return out;
+}
+function horariosTxt(){var dl=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];return franjas().filter(function(f){return f.dias&&f.dias.length;}).map(function(f){return DIAS_ORDEN.filter(function(n){return f.dias.indexOf(n)>=0;}).map(function(n){return dl[n];}).join(', ')+' de '+f.desde+' a '+f.hasta;}).join(' · ');}
 function grilla(dias,ancho){
   var H0=CFG.desde,H1=CFG.hasta,cols='64px repeat('+dias.length+',minmax('+(ancho?'0':'110px')+',1fr))';
   var head='<div class="whead" style="grid-template-columns:'+cols+'"><div></div>'+dias.map(function(k){var d=D(k),n=delDia(k).filter(function(t){return t.estado!=='cancelada';}).length;return '<button class="wd'+(k===HOY?' hoy':'')+'" data-cal="dia" data-f="'+k+'"><span class="dn">'+DIAS_C[d.getDay()]+'</span><span class="num">'+d.getDate()+'</span><span class="cnt">'+(n?n+(n===1?' turno':' turnos'):'libre')+'</span></button>';}).join('')+'</div>';
   var horas='';for(var h=H0+1;h<H1;h++)horas+='<span style="top:'+((h-H0)*HH)+'px">'+('0'+h).slice(-2)+':00</span>';
   var body='<div class="wbody" style="grid-template-columns:'+cols+';height:'+((H1-H0)*HH)+'px"><div class="hcol">'+horas+'</div>'+dias.map(function(k){
     var l=delDia(k).filter(function(t){return mins(t.hora)>=H0*60&&mins(t.hora)<H1*60;}),n=lanes(l);
-    return '<div class="dcol'+(k===HOY?' hoy':'')+'" data-slot="'+k+'" title="Tocá un horario libre para agendar">'+l.map(function(t){return evHtml(t,n,ancho);}).join('')+'</div>';
+    return '<div class="dcol'+(k===HOY?' hoy':'')+'" data-slot="'+k+'" title="Tocá un horario libre para agendar">'+fueraHtml(k,H0,H1)+l.map(function(t){return evHtml(t,n,ancho);}).join('')+'</div>';
   }).join('')+'</div>';
   return '<div class="cal"><div class="cal-scroll"><div style="min-width:'+(ancho?'0':Math.max(420,dias.length*120+64)+'px')+'">'+head+body+'</div></div></div>';
 }
@@ -880,11 +901,14 @@ function configuracion(){
     '<section class="card"><div class="card-h"><div><h2>Dónde trabajás y en qué horarios</h2><div class="note" style="margin-top:4px">Tu consultorio y otros lugares de trabajo (hospital, institución, otro consultorio).</div></div><button class="btn-ghost" data-lugar="nuevo">'+ico('i-plus',16,2)+'Agregar lugar</button></div>'+
     (CFG.lugares.length?CFG.lugares.map(function(l,i){return '<div class="lugar"><div class="lugar-h"><label class="f" style="flex:1">Lugar<input data-lg="'+i+'" data-k="nombre" value="'+esc(l.nombre)+'" placeholder="Ej.: Hospital San Bernardo"></label><button class="x" data-lugar="borrar" data-i="'+i+'" aria-label="Quitar lugar" title="Quitar">'+ico('i-x',16,2)+'</button></div><div class="f">Días'+daypickHtml('lg'+i,l.dias).replace(/name="lg\d+"/g,'data-lgdia="'+i+'"')+'</div><div class="fgrid"><label class="f">Desde<input type="time" data-lg="'+i+'" data-k="desde" value="'+esc(l.desde)+'"></label><label class="f">Hasta<input type="time" data-lg="'+i+'" data-k="hasta" value="'+esc(l.hasta)+'"></label></div>'+(l.consultorio?'<div class="note">Es tu consultorio: el calendario usa los días y horas de la pestaña Horarios.</div>':'')+'</div>';}).join(''):'<div class="note">Todavía no cargaste lugares de trabajo.</div>')+'</section>';
   }else if(S.cfgTab==='horarios'){
-    var dl=['D','L','M','M','J','V','S'],orden=[1,2,3,4,5,6,0];
-    var hs='';for(var h=6;h<=23;h++)hs+='<option value="'+h+'">'+('0'+h).slice(-2)+':00</option>';
-    body='<section class="card"><h2>Horario de atención</h2><div class="f">Días de atención<div class="daypick">'+orden.map(function(n){return '<label title="'+DIAS[n]+'"><input type="checkbox" data-dia-at="'+n+'"'+(CFG.dias.indexOf(n)>=0?' checked':'')+'><span aria-hidden="true">'+dl[n]+'</span><span class="sr">'+DIAS[n]+'</span></label>';}).join('')+'</div></div>'+
-    '<div class="fgrid"><label class="f">Desde<select data-cfgset="desde">'+hs.replace('value="'+CFG.desde+'"','value="'+CFG.desde+'" selected')+'</select></label><label class="f">Hasta<select data-cfgset="hasta">'+hs.replace('value="'+CFG.hasta+'"','value="'+CFG.hasta+'" selected')+'</select></label>'+
-    '<label class="f">Descanso entre sesiones<select data-cfgset="descanso">'+['Sin descanso','5 min','10 min','15 min'].map(function(o){return '<option'+(CFG.descanso===o?' selected':'')+'>'+o+'</option>';}).join('')+'</select></label></div><div class="note">El calendario muestra solo estos días y horas.</div></section>';
+    var F=franjas();
+    body='<section class="card"><div class="card-h"><div><h2>Horario de atención</h2><div class="note" style="margin-top:4px">Si atendés en distintos horarios según el día, agregá un horario para cada caso. Por ejemplo: lunes y miércoles de 9 a 13, y martes y jueves de 15 a 20.</div></div></div>'+
+    F.map(function(f,i){return '<div class="lugar"><div class="lugar-h"><b style="flex:1">Horario '+(i+1)+'</b>'+(F.length>1?'<button type="button" class="x" data-franja="borrar" data-i="'+i+'" aria-label="Quitar horario" title="Quitar">'+ico('i-x',16,2)+'</button>':'')+'</div>'+
+      '<div class="f">Días'+daypickHtml('fr'+i,f.dias).replace(/name="fr\d+"/g,'data-frdia="'+i+'"')+'</div>'+
+      '<div class="fgrid"><label class="f">Desde<input type="time" step="1800" data-fr="'+i+'" data-k="desde" value="'+esc(f.desde)+'"></label><label class="f">Hasta<input type="time" step="1800" data-fr="'+i+'" data-k="hasta" value="'+esc(f.hasta)+'"></label></div></div>';}).join('')+
+    '<div><button type="button" class="btn-ghost" data-franja="nuevo">'+ico('i-plus',16,2)+'Agregar otro horario</button></div>'+
+    '<label class="f">Descanso entre sesiones<select data-cfgset="descanso">'+['Sin descanso','5 min','10 min','15 min'].map(function(o){return '<option'+(CFG.descanso===o?' selected':'')+'>'+o+'</option>';}).join('')+'</select></label>'+
+    '<div class="note">En el calendario, las horas fuera de tu horario se ven en gris.</div></section>';
   }else if(S.cfgTab==='excel'){
     var X=CFG.copiaDrive,xt=X.tema||CFG.tema;
     function xh(k,l){return '<label class="chk"><input type="checkbox" data-eah="'+k+'"'+(X.hojas[k]?' checked':'')+'>'+l+'</label>';}
@@ -1021,7 +1045,7 @@ function susPagar(f){
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&S.logged)verificarSus(false);});
 
 // Lo que no se puede hacer en modo "solo ver"
-var BLOQ_SOLO='[data-npac],[data-epac],[data-nuevo],[data-slot],[data-pagar],[data-wturno],[data-rec],[data-accion],[data-lugar],[data-tema],[data-logo],[data-ilus],[data-quitarlogo],[data-xatema],[data-xlpal],[data-var],[data-dia-at],[data-copiaya],[data-ea],[data-eah]';
+var BLOQ_SOLO='[data-franja],[data-frdia],[data-npac],[data-epac],[data-nuevo],[data-slot],[data-pagar],[data-wturno],[data-rec],[data-accion],[data-lugar],[data-tema],[data-logo],[data-ilus],[data-quitarlogo],[data-xatema],[data-xlpal],[data-var],[data-dia-at],[data-copiaya],[data-ea],[data-eah]';
 function avisoSolo(){toast('Para cargar datos o enviar mensajes, activá tu suscripción.');susUI();}
 document.addEventListener('click',function(e){
   var s=e.target.closest('[data-sus]');
@@ -1346,6 +1370,7 @@ document.addEventListener('click',function(e){
   if(g('[data-actualizar]')){actualizarApp();return;}
   if(g('[data-salir]')){salir();toast('Sesión cerrada');return;}
   if(g('[data-dia-at]')){return;}
+  if(g('[data-franja]')){var fa=el.getAttribute('data-franja'),FF=franjas();if(fa==='nuevo'){var ult=FF[FF.length-1];FF.push({dias:[],desde:ult?ult.hasta:'15:00',hasta:'20:00'});}else{FF.splice(+el.getAttribute('data-i'),1);}syncFranjas();render();toast(fa==='nuevo'?'Elegí los días del nuevo horario':'Horario quitado');return;}
   if(g('[data-lugar]')){var a=el.getAttribute('data-lugar');if(a==='nuevo'){CFG.lugares.push({nombre:'',dias:[],desde:'09:00',hasta:'13:00'});render();var ins=$$('[data-k=nombre]');if(ins.length)ins[ins.length-1].focus();}else{CFG.lugares.splice(+el.getAttribute('data-i'),1);render();toast('Lugar quitado');}return;}
   if(g('[data-accion]')){
     var t=byId(el.getAttribute('data-k')),ac=el.getAttribute('data-accion');
@@ -1359,6 +1384,8 @@ document.addEventListener('change',function(e){
   var el=e.target;
   if(el.matches('[data-ea]')){var k=el.getAttribute('data-ea');CFG.copiaDrive[k]=el.type==='checkbox'?el.checked:el.value.trim();toast(k==='activo'?(el.checked?'Copias automáticas activadas':'Copias automáticas desactivadas'):'Guardado');render();if(k==='activo'&&el.checked)revisarCopia();return;}
   if(el.matches('[data-eah]')){CFG.copiaDrive.hojas[el.getAttribute('data-eah')]=el.checked;toast('Guardado');return;}
+  if(el.matches('[data-frdia]')){var Fr=franjas()[+el.getAttribute('data-frdia')],nd=+el.value;if(el.checked){if(Fr.dias.indexOf(nd)<0)Fr.dias.push(nd);}else Fr.dias=Fr.dias.filter(function(x){return x!==nd;});syncFranjas();toast('Guardado');return;}
+  if(el.matches('[data-fr]')){var Fi=franjas()[+el.getAttribute('data-fr')],kk=el.getAttribute('data-k'),vv=el.value;if(!/^\d{2}:\d{2}$/.test(vv)){el.value=Fi[kk];return;}var nde=kk==='desde'?vv:Fi.desde,nha=kk==='hasta'?vv:Fi.hasta;if(mins(nde)>=mins(nha)){toast('La hora de inicio tiene que ser anterior a la de fin');el.value=Fi[kk];return;}Fi[kk]=vv;syncFranjas();toast('Guardado');return;}
   if(el.matches('[data-lgdia]')){var L=CFG.lugares[+el.getAttribute('data-lgdia')],n=+el.value;if(el.checked){if(L.dias.indexOf(n)<0)L.dias.push(n);}else L.dias=L.dias.filter(function(x){return x!==n;});toast('Guardado');return;}
   if(el.matches('[data-lg]')){CFG.lugares[+el.getAttribute('data-lg')][el.getAttribute('data-k')]=el.value;toast('Guardado');return;}
   if(el.matches('[data-dia-at]')){var n=+el.getAttribute('data-dia-at');if(el.checked){if(CFG.dias.indexOf(n)<0)CFG.dias.push(n);}else{if(CFG.dias.length===1){el.checked=true;toast('Tiene que quedar al menos un día');return;}CFG.dias=CFG.dias.filter(function(x){return x!==n;});}toast('Días de atención actualizados');}
