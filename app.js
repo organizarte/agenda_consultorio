@@ -154,7 +154,7 @@ function recordatorios(){
     if(CFG.avisoDia)avisos.push({id:t.id+'-d',tipo:t.mod==='v'?'enlace':(t.estado==='pendiente'?'confirmar':'sesion'),envio:envioDe(t,1),cuando:'El día anterior'});
     avisos.forEach(function(a){
       if(a.envio.slice(0,10)<add(HOY,-2)||a.envio.slice(0,10)>add(HOY,7))return;
-      a.t=t;a.estado=RECX[a.id]||(a.envio<=AHORA?'enviado':(CFG.autoRec?'programado':'pausado'));out.push(a);
+      a.t=t;a.estado=RECX[a.id]||(a.envio<=AHORA?'listo':(CFG.autoRec?'programado':'pausado'));if(a.estado==='listo'&&(t.fecha+' '+t.hora)<AHORA)return;out.push(a);
     });
   });
   return out.sort(function(a,b){return a.envio<b.envio?-1:1;});
@@ -663,7 +663,7 @@ var NAV=[['inicio','Inicio','i-home'],['calendario','Calendario','i-cal'],['paci
 var BNAV=[['inicio','Inicio','i-home'],['calendario','Calendario','i-cal'],['pacientes','Pacientes','i-users'],['pagos','Pagos','i-card'],['mas','Más','i-menu']];
 function seccion(k){return k.indexOf('paciente-')===0?'pacientes':k;}
 function renderNav(cur){
-  var s=seccion(cur),prog=recordatorios().filter(function(r){return r.estado==='programado';}).length;
+  var s=seccion(cur),prog=recordatorios().filter(function(r){return r.estado==='listo';}).length;
   $('#menu').innerHTML=NAV.map(function(n){return '<button class="nav-a" data-go="'+n[0]+'"'+(n[0]===s?' aria-current="page"':'')+'>'+ico(n[2])+n[1]+(n[0]==='recordatorios'&&prog?'<span class="badge">'+prog+'</span>':'')+'</button>';}).join('');
   $('#bnav').innerHTML=BNAV.map(function(n){var c=(n[0]===s)||(n[0]==='mas'&&['recordatorios','configuracion'].indexOf(s)>=0);return '<button data-go="'+n[0]+'"'+(c?' aria-current="page"':'')+'>'+ico(n[2],22)+n[1]+'</button>';}).join('');
 }
@@ -672,13 +672,13 @@ function renderNav(cur){
 function kp(go,ic,cls,n,l,s){return '<button class="kpi" data-go="'+go+'"><div class="ic '+cls+'">'+ico(ic)+'</div><div><div class="n">'+n+'</div><div class="l">'+l+'</div><div class="s">'+s+'</div></div></button>';}
 function kpis(){
   var h=delDia(HOY).filter(function(t){return t.estado!=='cancelada';}),pen=h.filter(function(t){return t.estado==='pendiente';}).length;
-  var deu=porCobrar().reduce(function(a,t){return a+t.monto;},0),rec=recordatorios().filter(function(r){return r.estado==='programado';}).length;
+  var deu=porCobrar().reduce(function(a,t){return a+t.monto;},0),rec=recordatorios().filter(function(r){return r.estado==='listo';}).length;
   function ch(go,ic,cls,n,l){return '<button class="chipk" data-go="'+go+'"><span class="ic '+cls+'">'+ico(ic,17)+'</span><b>'+n+'</b>'+l+'</button>';}
   return '<section class="resumen" aria-label="Resumen">'+
   ch('calendario','i-cal','p',h.length,h.length===1?'turno hoy':'turnos hoy')+
   ch('calendario','i-clock','s',pen,'sin confirmar')+
   ch('pagos','i-wallet','s',plata(deu),'por cobrar')+
-  ch('recordatorios','i-bell','a',rec,rec===1?'recordatorio':'recordatorios')+'</section>';
+  ch('recordatorios','i-bell','a',rec,'para enviar')+'</section>';
 }
 function filaTurno(t,conFecha){
   return '<button class="row" data-tid="'+t.id+'"><span class="h">'+t.hora+'</span><span class="av '+color(t.nombre)+'">'+ini(t.nombre)+'</span><span class="who"><span class="nm">'+esc(t.nombre)+'</span><span class="dt">'+ico(t.mod==='v'?'i-video':'i-pin',15)+(conFecha?corto(t.fecha)+' · ':'')+(t.mod==='v'?'Virtual':'Presencial')+' · '+t.dur+'</span></span><span class="pg">'+pagoTxt(t)+'</span><span class="tag t-'+t.estado+'">'+t.estado+'</span></button>';
@@ -871,19 +871,19 @@ function pagos(){
 
 /* ================= RECORDATORIOS ================= */
 function recordatoriosV(){
-  var R=recordatorios(),prog=R.filter(function(r){return r.estado==='programado'||r.estado==='pausado';}),env=R.filter(function(r){return r.estado==='enviado';}).reverse();
+  var R=recordatorios(),prog=R.filter(function(r){return r.estado==='listo';}).concat(R.filter(function(r){return r.estado==='programado'||r.estado==='pausado';})),env=R.filter(function(r){return r.estado==='enviado';}).reverse();
   var lista=S.recf==='proximos'?prog:env;
   var filas=lista.map(function(r){
-    var acc=r.estado==='programado'?'<button class="mini" data-rec="enviar" data-id="'+r.id+'">'+ico('i-send',14,1.8)+' Enviar ahora</button><button class="mini" data-rec="pausar" data-id="'+r.id+'">Pausar</button>':r.estado==='pausado'?'<button class="mini" data-rec="activar" data-id="'+r.id+'">Reactivar</button>':'';
-    return '<div class="rec" style="flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap"><span class="av '+color(r.t.nombre)+'">'+ini(r.t.nombre)+'</span><div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px"><div class="top" style="justify-content:flex-start;gap:10px">'+esc(r.t.nombre)+'<span class="tag t-'+r.estado+'">'+r.estado+'</span></div><div class="dt">'+(r.tipo==='semana'?'Una semana antes':'El día anterior · '+REC_TIPO[r.tipo].toLowerCase())+' · sesión '+corto(r.t.fecha).toLowerCase()+' '+r.t.hora+'</div><div class="dt">'+ico('i-clock',13,1.8)+' '+(r.estado==='enviado'?'Enviado ':'Envío ')+envioTxt(r.envio).toLowerCase()+'</div></div><div style="display:flex;gap:6px">'+acc+'</div><details style="width:100%"><summary class="link" style="font-size:13.5px;cursor:pointer">Ver mensaje</summary><div class="burbuja" style="margin-top:10px">'+esc(textoRec(r.tipo,r.t))+'</div></details></div>';
+    var acc=(r.estado==='programado'||r.estado==='listo')?'<button class="mini" data-rec="enviar" data-id="'+r.id+'">'+ico('i-send',14,1.8)+' Enviar ahora</button><button class="mini" data-rec="pausar" data-id="'+r.id+'">Pausar</button>':r.estado==='pausado'?'<button class="mini" data-rec="activar" data-id="'+r.id+'">Reactivar</button>':'';
+    return '<div class="rec" style="flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap"><span class="av '+color(r.t.nombre)+'">'+ini(r.t.nombre)+'</span><div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:3px"><div class="top" style="justify-content:flex-start;gap:10px">'+esc(r.t.nombre)+'<span class="tag t-'+r.estado+'">'+(r.estado==='listo'?'para enviar hoy':r.estado)+'</span></div><div class="dt">'+(r.tipo==='semana'?'Una semana antes':'El día anterior · '+REC_TIPO[r.tipo].toLowerCase())+' · sesión '+corto(r.t.fecha).toLowerCase()+' '+r.t.hora+'</div><div class="dt">'+ico('i-clock',13,1.8)+' '+(r.estado==='enviado'?'Enviado ':r.estado==='listo'?'Listo desde ':'Listo para enviar ')+envioTxt(r.envio).toLowerCase()+'</div></div><div style="display:flex;gap:6px">'+acc+'</div><details style="width:100%"><summary class="link" style="font-size:13.5px;cursor:pointer">Ver mensaje</summary><div class="burbuja" style="margin-top:10px">'+esc(textoRec(r.tipo,r.t))+'</div></details></div>';
   }).join('')||'<div class="note" style="padding:12px 0">No hay recordatorios '+(S.recf==='proximos'?'programados':'enviados')+'.</div>';
   var ej=ejemploTurno();
   function plant(k){return '<details class="plant"><summary class="card-h"><h3>'+REC_TIPO[k]+'</h3><span class="note">'+({turno:'Al agendar, con el botón WhatsApp del turno',semana:'7 días antes',sesion:'Día anterior · confirmados',confirmar:'Día anterior · sin confirmar',enlace:'Día anterior · virtuales'})[k]+'</span></summary><div class="ed" contenteditable="true" role="textbox" aria-multiline="true" data-plant="'+k+'" aria-label="Mensaje '+REC_TIPO[k]+'">'+plantHtml(PLANT[k])+'</div><div class="vars"><span class="note">Agregar:</span>'+Object.keys(VARS).map(function(v){return '<button type="button" data-var="'+v+'" data-k="'+k+'">+ '+VARS[v]+'</button>';}).join('')+'</div><div class="note">Vista previa:</div><div class="burbuja" data-prev="'+k+'">'+esc(textoRec(k,ej))+'</div></details>';}
   function tb(id,l,n){return '<button data-recf="'+id+'" aria-pressed="'+(S.recf===id)+'">'+l+'<span class="c">'+n+'</span></button>';}
-  return '<header class="head"><div><h1>Recordatorios</h1><div class="sub">Cada turno se recuerda solo: una semana antes y el día anterior.</div></div></header>'+
-  '<div class="recstack"><section class="card" style="gap:14px"><div class="toolbar"><div class="tabs" role="group">'+tb('proximos','Programados',prog.length)+tb('enviados','Enviados',env.length)+'</div></div>'+filas+'<div class="note">Los avisos no salen solos: cuando llega el día, tocá <b>Enviar ahora</b> y se abre WhatsApp con el mensaje listo para mandar.</div></section>'+
+  return '<header class="head"><div><h1>Recordatorios</h1><div class="sub">Cada turno arma sus mensajes: una semana antes y el día anterior. Vos los mandás con un toque.</div></div></header>'+
+  '<div class="recstack"><section class="card" style="gap:14px"><div class="toolbar"><div class="tabs" role="group">'+tb('proximos','Pendientes',prog.length)+tb('enviados','Enviados',env.length)+'</div></div>'+filas+'<div class="note">Los mensajes no se mandan solos: el día que corresponde aparecen arriba como <b>para enviar hoy</b>. Tocá <b>Enviar ahora</b> y se abre WhatsApp con el mensaje listo; vos solo tocás enviar.</div></section>'+
   '<section class="card" style="padding:24px;gap:0"><h2 style="font-size:22px;margin-bottom:8px">Ajustes</h2><div class="recaj">'+
-  '<label class="sw"><span class="txt">Recordatorios automáticos<span>Se programan solos al agendar un turno</span></span><input type="checkbox" data-cfgset="autoRec"'+(CFG.autoRec?' checked':'')+'></label>'+
+  '<label class="sw"><span class="txt">Recordatorios automáticos<span>Arma los mensajes de cada turno al agendarlo</span></span><input type="checkbox" data-cfgset="autoRec"'+(CFG.autoRec?' checked':'')+'></label>'+
   '<label class="sw"><span class="txt">Una semana antes<span>Aviso 7 días antes de cada turno</span></span><input type="checkbox" data-cfgset="avisoSemana"'+(CFG.avisoSemana?' checked':'')+'></label>'+
   '<label class="sw"><span class="txt">El día anterior<span>Recordatorio, confirmación o enlace, según el turno</span></span><input type="checkbox" data-cfgset="avisoDia"'+(CFG.avisoDia?' checked':'')+'></label>'+
   '<div class="sw" style="cursor:default"><span class="txt">Hora de envío<span>A qué hora quedan listos para enviar</span></span><select data-cfgset="horaRec" style="font:inherit;border:1px solid var(--line2);border-radius:12px;padding:9px 10px;background:#fff">'+['08:00','09:00','10:00','11:00','12:00','16:00','18:00','20:00'].map(function(h){return '<option'+(CFG.horaRec===h?' selected':'')+'>'+h+'</option>';}).join('')+'</select></div></div></section>'+
@@ -1202,6 +1202,19 @@ document.addEventListener('click',function(e){
   if(e.target.closest('[data-instalar]')){e.preventDefault();instalarApp();return;}
   if(e.target.closest('[data-copiarlink]')){var u=baseApp();try{navigator.clipboard.writeText(u).then(function(){toast('Link copiado');});}catch(x){toast(u);}}
 });
+
+/* ---------- Aviso de versión nueva ---------- */
+var APP_VERSION='v25';
+function revisarVersion(){
+  if(!/^https?:/.test(location.protocol))return;
+  fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(v){
+    v=String(v||'').trim();var b=$('#nuevaver');if(!b)return;
+    var hay=!!(v&&v!==APP_VERSION);b.hidden=!hay;document.body.classList.toggle('connueva',hay);
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')revisarVersion();});
+setInterval(revisarVersion,30*60000);
+setTimeout(revisarVersion,1500);
 /* ---------- Render ---------- */
 var RUTAS={inicio:dashboard,calendario:calendario,pacientes:pacientes,pagos:pagos,recordatorios:recordatoriosV,configuracion:configuracion,mas:mas};
 function cur(){var h=(location.hash||'').slice(1);if(h==='ingresar')return h;if(/^paciente-\d+$/.test(h))return h;return RUTAS[h]?h:'inicio';}

@@ -525,3 +525,11 @@ body.conreconn{padding-top:46px}
 body.conreconn .side{height:calc(100vh - 46px)}
 .reconn{position:fixed}
 .side>*{flex-shrink:0}
+.t-listo{background:#F6E3C8;color:#7A4A12}
+
+.nuevaver{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:57;display:flex;align-items:center;gap:10px;background:var(--a,#7E68B8);color:#fff;border-radius:999px;padding:5px 5px 5px 14px;font-size:13px;white-space:nowrap;max-width:calc(100vw - 16px);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.nuevaver[hidden]{display:none}
+.nuevaver .btn-primary{height:30px;padding:0 14px;font-size:13px;background:#fff;color:var(--ad,#4B3A80)}
+body.connueva{padding-top:46px}
+body.connueva.conreconn{padding-top:88px}
+body.connueva .reconn{top:calc(50px + env(safe-area-inset-top,0px))}
